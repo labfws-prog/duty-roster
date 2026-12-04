@@ -312,6 +312,7 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 import { getDatabase, ref, onValue, set, get, push, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
 const firebaseConfig = {
@@ -437,9 +438,19 @@ function isBlocked(key){
 // ── Firebase ───────────────────────────────────────────────
 async function initFirebase(){
   try{
+    // 匿名登入：同仁不需帳號，但資料庫規則可改為「需登入才可讀寫」
+    try{ await signInAnonymously(getAuth(fbApp)); }catch(e){ console.warn('匿名登入未啟用或失敗（規則仍為公開時可忽略）',e); }
     // 116年新分組（一次性）：更新成員名單並寫入 2027 全年排班
     const mg=await get(ref(db,'roster/shared/meta/y116'));
+    let has2027=false;
     if(!mg.exists()){
+      for(const g of ['A','B']){
+        const sn=await get(ref(db,`roster/${g}/schedule`));
+        if(sn.exists()&&Object.keys(sn.val()).some(k=>k.startsWith('2027-'))) has2027=true;
+      }
+    }
+    if(!mg.exists()&&has2027){ await set(ref(db,'roster/shared/meta/y116'),true); }  // 已有 2027 資料：不覆蓋
+    else if(!mg.exists()){
       for(const g of ['A','B']){
         await set(ref(db,`roster/${g}/members`),NEW_MEMBERS[g]);
         await update(ref(db,`roster/${g}/schedule`),SCHED_2027[g]);
