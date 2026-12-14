@@ -250,10 +250,15 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
 <div id="members-panel" class="overlay hidden" onclick="closePanel('members',event)">
   <div class="panel-box" onclick="event.stopPropagation()">
     <div class="panel-title" id="members-panel-title">👤 成員管理</div>
+    <div class="panel-row" style="margin-bottom:6px">
+      <span style="font-size:12px;color:var(--text3);align-self:center">排序位置</span>
+      <select class="panel-input" id="new-member-pos"></select>
+    </div>
     <div class="panel-row">
       <input class="panel-input" id="new-member-input" placeholder="新增成員姓名" onkeydown="if(event.key==='Enter')addMember()">
       <button class="panel-btn" onclick="addMember()">新增</button>
     </div>
+    <div style="font-size:11px;color:var(--text3);margin:2px 0 8px">可拖曳名字調整輪值順序（只影響之後的自動排班，已排好的日期不變）</div>
     <div class="member-tags" id="member-tags"></div>
   </div>
 </div>
@@ -920,10 +925,25 @@ window.rejectSwap=function(id){
 
 function renderMemberTags(){
   const el=document.getElementById('member-tags'); el.innerHTML='';
+  {const sel=document.getElementById('new-member-pos');
+   if(sel){const ms=liveData[currentGroup].members; const cur=sel.value;
+     sel.innerHTML='<option value="end">排在最後</option><option value="0">排在最前（第1位）</option>'+ms.map((m,i)=>`<option value="${i+1}">排在「${m}」之後（第${i+2}位）</option>`).join('');
+     if([...sel.options].some(o=>o.value===cur)) sel.value=cur;}}
   liveData[currentGroup].members.forEach((m,i)=>{
     const c=getColors()[i%getColors().length];
     const tag=document.createElement('div'); tag.className='member-tag'; tag.style.borderColor=c+'44';
-    tag.innerHTML=`<span class="member-tag-name" style="color:${c}">${m}</span><button class="member-tag-rm" onclick="removeMember('${m}')">✕</button>`;
+    tag.innerHTML=`<span style="font-size:10px;color:var(--text3)">${i+1}</span><span class="member-tag-name" style="color:${c}">${m}</span><button class="member-tag-rm" onclick="removeMember('${m}')">✕</button>`;
+    tag.draggable=true; tag.style.cursor='grab';
+    tag.ondragstart=e=>{window.__dragIdx=i;e.dataTransfer.effectAllowed='move';tag.style.opacity='.4';};
+    tag.ondragend=()=>{tag.style.opacity='1';};
+    tag.ondragover=e=>{e.preventDefault();tag.style.outline='2px dashed '+c;};
+    tag.ondragleave=()=>{tag.style.outline='';};
+    tag.ondrop=e=>{
+      e.preventDefault(); tag.style.outline='';
+      const from=window.__dragIdx, to=i; if(from===undefined||from===to)return;
+      const ms=liveData[currentGroup].members; const [mv]=ms.splice(from,1); ms.splice(to,0,mv);
+      window.__dragIdx=undefined; saveMembers(); renderMemberTags(); showToast(`已調整順序：${mv} → 第 ${to+1} 位`);
+    };
     el.appendChild(tag);
   });
 }
@@ -1091,12 +1111,137 @@ window.inlineAssign=function(e,key,person){
 };
 window.addMember=function(){
   const input=document.getElementById('new-member-input'); const name=input.value.trim(); if(!name)return;
-  liveData[currentGroup].members.push(name); input.value='';
-  saveMembers(); renderMemberTags(); showToast('已新增 '+name);
+  const g=currentGroup, ms=liveData[g].members;
+  if(ms.includes(name)){showToast('名單已有此人');return;}
+  const old=[...ms], pos=document.getElementById('new-member-pos').value;
+  if(pos==='end') ms.push(name); else ms.splice(parseInt(pos),0,name);
+  input.value=''; saveMembers(); renderMemberTags(); showToast('已新增 '+name);
+  const today=todayKeyStr();
+  if(!Object.keys(liveData[g].schedule).some(k=>k>=today)) return;
+  window.__join={name,old};
+  let m=document.getElementById('leave-modal');
+  if(!m){m=document.createElement('div');m.id='leave-modal';document.body.appendChild(m);}
+  m.className='overlay center';
+  m.innerHTML=`<div class="modal-box center" style="width:92%;max-width:380px">
+    <div class="modal-title" style="font-size:14px;color:var(--text)">${name} 已加入名單，要排進未來的日期嗎？</div>
+    <button class="panel-btn" style="width:100%;margin:6px 0;text-align:left" onclick="joinAction('reflow')">① 今天起全部依新順序重排<br><span style="font-size:11px;font-weight:400">${name} 會依你選的位置輪到；所有人的未來日期都會改變</span></button>
+    <button class="panel-btn" style="width:100%;margin:6px 0;text-align:left;opacity:.8" onclick="joinAction('keep')">② 只加入名單，日期不動<br><span style="font-size:11px;font-weight:400">之後用自動排班或手動指派</span></button>
+  </div>`;
 };
-window.removeMember=function(name){
+window.joinAction=function(mode){
+  const J=window.__join; document.getElementById('leave-modal').className='hidden';
+  if(!J||mode!=='reflow')return;
+  const g=currentGroup, list=liveData[g].members, sched={...liveData[g].schedule}, today=todayKeyStr();
+  const futKeys=Object.keys(sched).filter(k=>k>=today).sort(); const end=futKeys[futKeys.length-1];
+  futKeys.forEach(k=>delete sched[k]);
+  const past=Object.keys(sched).filter(k=>k<today).sort(); const prev=past.length?sched[past[past.length-1]]:null;
+  let ptr=0; if(prev&&list.includes(prev)) ptr=(list.indexOf(prev)+1)%list.length;
+  const last=new Date(end+'T00:00:00');
+  for(let d=new Date(today+'T00:00:00'); d<=last; d.setDate(d.getDate()+1)){
+    const key=toKey(d.getFullYear(),d.getMonth(),d.getDate());
+    if(isWeekend(d.getFullYear(),d.getMonth(),d.getDate())||isBlocked(key))continue;
+    sched[key]=list[ptr%list.length]; ptr++;
+  }
+  liveData[g].schedule=sched; saveSched(); render(); showToast('已依新順序重排');
+};
+function doRemoveMember(name){
   liveData[currentGroup].members=liveData[currentGroup].members.filter(m=>m!==name);
   saveMembers(); renderMemberTags(); showToast('已移除 '+name);
+}
+function todayKeyStr(){ const n=new Date(); return toKey(n.getFullYear(),n.getMonth(),n.getDate()); }
+function dayDiff(a,b){ return Math.abs((new Date(a+'T00:00:00')-new Date(b+'T00:00:00'))/864e5); }
+window.removeMember=function(name){
+  const sched=liveData[currentGroup].schedule, today=todayKeyStr();
+  const future=Object.keys(sched).filter(k=>k>=today&&sched[k]===name).sort();
+  if(!future.length){ doRemoveMember(name); return; }
+  window.__leave={name,count:future.length};
+  let m=document.getElementById('leave-modal');
+  if(!m){m=document.createElement('div');m.id='leave-modal';document.body.appendChild(m);}
+  m.className='overlay center';
+  m.innerHTML=`<div class="modal-box center" style="width:92%;max-width:380px">
+    <div class="modal-title" style="font-size:14px;color:var(--text)">${name} 還有 ${future.length} 天未來值班，要怎麼處理？</div>
+    <div style="background:var(--bg2);border-radius:10px;padding:8px;margin:6px 0">
+      <div style="font-size:12px;margin-bottom:6px">⭐ 由新人接替 ${name} 的位置（順序與日期全部交給新人）</div>
+      <div style="display:flex;gap:6px"><input class="panel-input" id="replace-name" placeholder="新人姓名" style="flex:1">
+      <button class="panel-btn" onclick="replaceMember()">接替</button></div>
+      <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="font-size:11px;color:var(--text3)">新人到職日（選填）</span>
+      <input type="date" class="panel-input" id="replace-start" style="flex:1"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">填了到職日：這天以前他的值班日由其他同仁暫代，這天起交給新人</div>
+    </div>
+    <button class="panel-btn" style="width:100%;margin:6px 0;text-align:left" onclick="leaveAction('fill')">① 只補他的日期<br><span style="font-size:11px;font-weight:400">依「排班設定」與間隔，從其他同仁中補上，其他人日期不變</span></button>
+    <button class="panel-btn" style="width:100%;margin:6px 0;text-align:left" onclick="leaveAction('reflow')">② 今天起全部依順序重排<br><span style="font-size:11px;font-weight:400">所有人的未來日期都會改變</span></button>
+    <button class="panel-btn" style="width:100%;margin:6px 0;text-align:left;opacity:.8" onclick="leaveAction('keep')">③ 只移除名單，日期先不動</button>
+    <button class="panel-btn" style="width:100%;margin:6px 0;opacity:.8" onclick="leaveAction('cancel')">取消</button>
+  </div>`;
+};
+function fillSlots(sched,dates,orig,remaining){
+  const ST=liveData.settings, gap=ST.gap|0;
+  dates.forEach(k=>{
+    const yr=k.slice(0,4), cnt={}; remaining.forEach(m=>cnt[m]=0);
+    Object.entries(sched).forEach(([d,v])=>{if(d.startsWith(yr)&&cnt[v]!==undefined)cnt[v]++;});
+    let elig=remaining.filter(m=>!Object.keys(sched).some(d=>sched[d]===m&&dayDiff(d,k)<gap));
+    if(!elig.length) elig=remaining;
+    let pick;
+    if(ST.mode==='seq'){
+      const prevKeys=Object.keys(sched).filter(d=>d<k).sort(); const prev=prevKeys.length?sched[prevKeys[prevKeys.length-1]]:null;
+      const start=prev?origIdx(prev):-1;
+      for(let i=1;i<=orig.length;i++){const c=orig[(start+i)%orig.length]; if(elig.includes(c)){pick=c;break;}}
+    }
+    if(!pick){const mn=Math.min(...elig.map(m=>cnt[m])); const pool=elig.filter(m=>cnt[m]===mn); pick=pool[Math.floor(Math.random()*pool.length)];}
+    sched[k]=pick;
+  });
+}
+window.replaceMember=function(){
+  const L=window.__leave; if(!L)return;
+  const nn=document.getElementById('replace-name').value.trim(); if(!nn){showToast('請輸入新人姓名');return;}
+  const g=currentGroup, ms=liveData[g].members;
+  if(ms.includes(nn)){showToast('名單已有此人');return;}
+  const i=ms.indexOf(L.name); if(i<0)return;
+  ms[i]=nn;
+  const today=todayKeyStr(), sched={...liveData[g].schedule};
+  const startD=document.getElementById('replace-start').value||today;
+  const mine=Object.keys(sched).filter(k=>k>=today&&sched[k]===L.name).sort();
+  const early=mine.filter(k=>k<startD), later=mine.filter(k=>k>=startD);
+  later.forEach(k=>{sched[k]=nn;});
+  if(early.length){
+    early.forEach(k=>delete sched[k]);
+    const orig=[...ms]; orig[i]=L.name;
+    fillSlots(sched,early,orig,orig.filter(m=>m!==L.name));
+  }
+  liveData[g].schedule=sched;
+  saveMembers(); saveSched(); renderMemberTags(); render();
+  document.getElementById('leave-modal').className='hidden';
+  showToast(`${nn} 已接替 ${L.name} 的位置${early.length?`，前 ${early.length} 天由其他同仁暫代`:''}`);
+};
+window.leaveAction=function(mode){
+  const L=window.__leave; document.getElementById('leave-modal').className='hidden';
+  if(!L||mode==='cancel')return;
+  const g=currentGroup, name=L.name, orig=[...liveData[g].members];
+  const remaining=orig.filter(m=>m!==name);
+  if(!remaining.length){showToast('成員不足，無法補排');return;}
+  const today=todayKeyStr(); const sched={...liveData[g].schedule};
+  const origIdx=p=>orig.indexOf(p);
+  if(mode==='fill'){
+    const future=Object.keys(sched).filter(k=>k>=today&&sched[k]===name).sort();
+    future.forEach(k=>delete sched[k]);
+    fillSlots(sched,future,orig,remaining);
+    liveData[g].schedule=sched; saveSched();
+  } else if(mode==='reflow'){
+    const futKeys=Object.keys(sched).filter(k=>k>=today).sort();
+    const end=futKeys[futKeys.length-1];
+    futKeys.forEach(k=>delete sched[k]);
+    const pastKeys=Object.keys(sched).filter(k=>k<today).sort(); const prev=pastKeys.length?sched[pastKeys[pastKeys.length-1]]:null;
+    let ptr=0; if(prev){const pi=origIdx(prev); const nx=remaining.findIndex(m=>origIdx(m)>pi); ptr=nx<0?0:nx;}
+    const dt=new Date(today+'T00:00:00'), last=new Date(end+'T00:00:00');
+    for(let d=new Date(dt); d<=last; d.setDate(d.getDate()+1)){
+      const key=toKey(d.getFullYear(),d.getMonth(),d.getDate());
+      if(isWeekend(d.getFullYear(),d.getMonth(),d.getDate())||isBlocked(key))continue;
+      sched[key]=remaining[ptr%remaining.length]; ptr++;
+    }
+    liveData[g].schedule=sched; saveSched();
+  }
+  doRemoveMember(name); render();
+  showToast(mode==='keep'?'已移除，日期未變動':'已移除並補排完成');
 };
 window.addEvDate=function(){
   const name=document.getElementById('new-ev-name').value.trim();
