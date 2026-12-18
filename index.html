@@ -507,6 +507,7 @@ function saveSched(){
 }
 function saveMembers(){ set(ref(db,`roster/${currentGroup}/members`),liveData[currentGroup].members); }
 function saveEvents(){ set(ref(db,'roster/shared/events'),liveData.events); }
+function getSet(g){ const b=liveData.settings||{}; return {mode:'random',gap:18,...b,...(b[g]||{})}; }
 function saveSettings(){ set(ref(db,'roster/shared/settings'),liveData.settings); }
 function saveTargets(){ set(ref(db,'roster/shared/targets'),liveData.targets); }
 
@@ -517,6 +518,8 @@ function renderHeader(){
     el.innerHTML=`
       <button class="icon-btn auto" onclick="autoAssign()">🎲 自動排班</button>
       <button class="icon-btn" onclick="openAutoSettings()">⚙ 排班設定</button>
+      <button class="icon-btn" onclick="openPrint()">🖨 列印</button>
+      <button class="icon-btn" onclick="openShortcutHelp()">📌 加到桌面</button>
       <button class="icon-btn danger" onclick="confirmClear()">🗑 清除</button>
       <button class="icon-btn" onclick="togglePanel('events')">🏷 標示</button>
       <button class="icon-btn" onclick="togglePanel('members')">👤 成員</button>
@@ -526,6 +529,8 @@ function renderHeader(){
   } else {
     el.innerHTML=`
       <button class="icon-btn" onclick="openSwapReqModal()">🔄 申請換班</button>
+      <button class="icon-btn" onclick="openPrint()">🖨 列印</button>
+      <button class="icon-btn" onclick="openShortcutHelp()">📌 加到桌面</button>
       <button class="icon-btn" onclick="showLoginModal()">🔐 管理員</button>`;
     // Hide stats tab, switch away if currently on stats
     document.getElementById('tab-stats').classList.add('hidden');
@@ -963,6 +968,105 @@ function renderEvList(){
   });
 }
 
+
+
+// ── Shortcut help ──────────────────────────────────────────
+window.openShortcutHelp=function(){
+  let m=document.getElementById('shortcut-modal');
+  if(!m){m=document.createElement('div');m.id='shortcut-modal';document.body.appendChild(m);}
+  m.className='overlay center';
+  const ua=navigator.userAgent, isIOS=/iPhone|iPad|iPod/.test(ua), isAndroid=/Android/.test(ua), isMac=/Macintosh/.test(ua)&&!isIOS, isEdge=/Edg\//.test(ua), isFF=/Firefox\//.test(ua);
+  const T={
+    chrome:['Windows／Mac　Chrome','<li>點右上角「⋮」→「投放、儲存和分享」→「建立捷徑」</li><li>名稱可改為「留守輪值表」，勾選「以視窗方式開啟」</li><li>按「建立」，桌面（Mac 在「應用程式」資料夾）就會出現圖示</li>'],
+    edge:['Windows　Edge','<li>點右上角「⋯」→「應用程式」→「將此網站安裝為應用程式」</li><li>確認名稱後按「安裝」，勾選「建立桌面捷徑」</li>'],
+    any:['任何瀏覽器（最簡單）','<li>把網址列最左邊的小圖示，直接拖曳到桌面</li><li>桌面會出現網址捷徑，雙擊即可開啟</li>'],
+    safari:['Mac　Safari','<li>選單列「檔案」→「加入 Dock」</li>'],
+    ios:['iPhone／iPad　Safari','<li>點下方「分享」按鈕</li><li>選「加入主畫面」→「加入」</li>'],
+    android:['Android　Chrome','<li>點右上角「⋮」</li><li>選「加到主畫面」或「安裝應用程式」</li>']
+  };
+  let first=isIOS?'ios':isAndroid?'android':isEdge?'edge':(isMac&&!/Chrome\//.test(ua)&&!isFF)?'safari':'chrome';
+  const order=[first,...Object.keys(T).filter(k=>k!==first)];
+  const sec=k=>`<div style="margin:8px 0"><div style="font-weight:600;font-size:13px;margin-bottom:3px">${T[k][0]}</div><ol style="margin:0 0 0 18px;font-size:12px;line-height:1.7">${T[k][1]}</ol></div>`;
+  m.innerHTML=`<div class="modal-box center" style="width:92%;max-width:420px;max-height:85vh;overflow:auto">
+    <h3 style="margin-bottom:6px">📌 把輪值表放到桌面</h3>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:6px">依你目前使用的裝置，建議照下面這個做：</div>
+    <div style="background:var(--bg2);border-radius:10px;padding:6px 12px">${sec(first)}</div>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;color:var(--text3)">其他裝置／瀏覽器的做法</summary>${order.slice(1).map(sec).join('')}</details>
+    <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end">
+      <button class="icon-btn" onclick="copyRosterUrl()">複製網址</button>
+      <button class="icon-btn auto" onclick="document.getElementById('shortcut-modal').className='hidden'">知道了</button></div></div>`;
+};
+window.copyRosterUrl=function(){
+  const u=location.href.split('#')[0];
+  (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>showToast('已複製網址')).catch(()=>{window.prompt('請複製網址：',u);});
+};
+
+// ── Print ──────────────────────────────────────────────────
+window.openPrint=function(){
+  let m=document.getElementById('print-modal');
+  if(!m){m=document.createElement('div');m.id='print-modal';document.body.appendChild(m);}
+  m.className='overlay center';
+  const ym=`${viewYear}-${String(viewMonth+1).padStart(2,'0')}`;
+  m.innerHTML=`<div class="modal-box center" style="width:90%">
+    <h3 style="margin-bottom:10px">🖨 列印輪值表</h3>
+    <label style="display:block;margin:8px 0 4px">組別</label>
+    <select id="pr-group" class="panel-input" style="width:100%"><option value="${currentGroup}">目前這組（${currentGroup}組）</option><option value="A">A 組</option><option value="B">B 組</option><option value="AB">A、B 兩組（各一張）</option></select>
+    <label style="display:block;margin:10px 0 4px">起始月份</label>
+    <input id="pr-month" type="month" class="panel-input" style="width:100%" value="${ym}">
+    <label style="display:block;margin:10px 0 4px">列印範圍（每張 A4 直式）</label>
+    <select id="pr-count" class="panel-input" style="width:100%"><option value="1">1 個月（佔半張 A4）</option><option value="2" selected>2 個月（一張 A4，上下各一個月）</option></select>
+    <div style="font-size:11px;color:var(--text3);margin-top:8px">按「列印」後會開啟瀏覽器的列印視窗，紙張請選 A4、直式。</div>
+    <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end">
+      <button class="icon-btn" onclick="document.getElementById('print-modal').className='hidden'">取消</button>
+      <button class="icon-btn auto" onclick="doPrint()">列印</button></div></div>`;
+};
+function printMonthHtml(g,y,mo){
+  const sched=liveData[g].schedule, WD=['日','一','二','三','四','五','六'];
+  const days=getDaysInMonth(y,mo), first=getFirstDay(y,mo);
+  let h=`<div class="pm"><div class="pt">民國 ${y-1911} 年 ${mo+1} 月　${g} 組留守輪值表</div><table><tr>${WD.map((w,i)=>`<th class="${i==0||i==6?'we':''}">${w}</th>`).join('')}</tr><tr>`;
+  for(let i=0;i<first;i++)h+='<td class="em"></td>';
+  let col=first;
+  for(let d=1;d<=days;d++){
+    if(col%7===0&&d>1)h+='</tr><tr>';
+    const key=toKey(y,mo,d), wk=isWeekend(y,mo,d), hol=TW_HOLIDAYS[key], evs=getEvsForDay(key);
+    const holEv=evs.some(e=>e.name.includes('假'));
+    const off=wk||hol||holEv;
+    let c=`<td class="${off?'off':''}"><div class="dn${hol?' hl':''}">${d}${hol?`<span class="hn">${hol}</span>`:''}</div>`;
+    if(!off&&sched[key])c+=`<div class="pp">${sched[key]}</div>`;
+    evs.forEach(e=>{c+=`<div class="ev">⚑${e.name}${e.notes&&e.notes[key]?'（'+e.notes[key]+'）':''}</div>`;});
+    h+=c+'</td>'; col++;
+  }
+  while(col%7!==0){h+='<td class="em"></td>';col++;}
+  return h+'</tr></table></div>';
+}
+window.doPrint=function(){
+  const gv=document.getElementById('pr-group').value, mv=document.getElementById('pr-month').value, cnt=+document.getElementById('pr-count').value;
+  if(!mv){showToast('請選擇月份');return;}
+  let [y,mo]=mv.split('-').map(Number); mo--;
+  const groups=gv==='AB'?['A','B']:[gv];
+  let pages='';
+  groups.forEach(g=>{
+    let ms=''; let yy=y, mm=mo;
+    for(let i=0;i<cnt;i++){ ms+=printMonthHtml(g,yy,mm); mm++; if(mm>11){mm=0;yy++;} }
+    pages+=`<div class="page">${ms}</div>`;
+  });
+  const css=`@page{size:A4 portrait;margin:8mm}*{box-sizing:border-box}body{font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;margin:0;color:#222}
+  .page{page-break-after:always;height:281mm}.page:last-child{page-break-after:auto}
+  .pm{height:136mm;margin-bottom:6mm;overflow:hidden}.pt{font-size:15pt;font-weight:700;text-align:center;margin-bottom:3mm}
+  table{width:100%;border-collapse:collapse;table-layout:fixed}th{font-size:10pt;border:1px solid #888;background:#eee;padding:1.5mm 0}th.we{color:#b3392b}
+  td{border:1px solid #888;height:18mm;vertical-align:top;padding:1mm 1.5mm;font-size:9pt}td.off{background:#f1ece3}td.em{background:#fafafa}
+  .dn{font-size:9pt;color:#444}.dn.hl{color:#b3392b;font-weight:700}.hn{font-size:7pt;margin-left:1mm}.pp{font-size:12pt;font-weight:700;text-align:center;margin-top:1.5mm}
+  .ev{font-size:7.5pt;color:#3d5a70;margin-top:.5mm}`;
+  let f=document.getElementById('print-frame'); if(f)f.remove();
+  f=document.createElement('iframe'); f.id='print-frame'; f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const doc=f.contentWindow.document; doc.open();
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>留守輪值表</title><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet"><style>${css}</style></head><body>${pages}</body></html>`);
+  doc.close();
+  document.getElementById('print-modal').className='hidden';
+  setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();},600);
+};
+
 // ── Auto Assign ────────────────────────────────────────────
 window.autoAssign=function(){
   const schedule=liveData[currentGroup].schedule, members=liveData[currentGroup].members;
@@ -987,7 +1091,7 @@ window.autoAssign=function(){
   {const before=Object.keys(schedule).filter(k=>k<targets[0]&&members.includes(schedule[k])).sort();
    if(before.length) seqPtr=(members.indexOf(schedule[before[before.length-1]])+1)%members.length;}
   targets.forEach(key=>{
-    const ST=liveData.settings, tol=0;
+    const ST=getSet(currentGroup), tol=0;
     const minGap=(ST.gap|0)+Math.floor(Math.random()*(tol+1));
     const eligible=members.filter(m=>{
       if(!lastDuty[m]) return true;
@@ -1019,24 +1123,28 @@ window.autoAssign=function(){
 };
 
 window.openAutoSettings=function(){
-  const S=liveData.settings;
+  const S=getSet(currentGroup), n=liveData[currentGroup].members.length;
   let m=document.getElementById('auto-set-modal');
-  if(!m){m=document.createElement('div');m.id='auto-set-modal';m.className='overlay center';document.body.appendChild(m);}
+  if(!m){m=document.createElement('div');m.id='auto-set-modal';document.body.appendChild(m);}
   m.className='overlay center';
   m.innerHTML=`<div class="modal-box center" style="width:90%">
-    <h3 style="margin-bottom:12px">⚙ 自動排班設定</h3>
+    <h3 style="margin-bottom:4px">⚙ ${currentGroup} 組自動排班設定</h3>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:8px">目前 ${n} 人。A、B 兩組可各自設定，不互相影響。</div>
     <label style="display:block;margin:8px 0"><input type="radio" name="as-mode" value="seq" ${S.mode==='seq'?'checked':''}> 方案一：依成員順序排定（排到最後接回第1位）</label>
     <label style="display:block;margin:8px 0"><input type="radio" name="as-mode" value="random" ${S.mode!=='seq'?'checked':''}> 方案二：亂數排定（次數少者優先）</label>
     <label style="display:block;margin:12px 0 4px">兩次留守至少間隔幾天（自行設定）</label>
     <input id="as-gap" type="number" min="0" max="60" value="${S.gap}" style="width:100%;padding:8px">
+    <div style="font-size:11px;color:var(--text3);margin-top:4px">參考：${n} 人輪一圈約 ${n} 個工作日（約 ${Math.round(n*7/5)} 天），間隔設太大會排不滿</div>
     <div style="display:flex;gap:8px;margin-top:16px;justify-content:flex-end">
       <button class="icon-btn" onclick="document.getElementById('auto-set-modal').className='hidden'">取消</button>
       <button class="icon-btn auto" onclick="saveAutoSettings()">儲存</button></div></div>`;
 };
 window.saveAutoSettings=function(){
   const mode=document.querySelector('input[name=as-mode]:checked').value;
-  liveData.settings={mode,gap:Math.max(0,+document.getElementById('as-gap').value||0),tol:0};
-  saveSettings();document.getElementById('auto-set-modal').className='hidden';showToast('已儲存排班設定');
+  const gap=Math.max(0,+document.getElementById('as-gap').value||0);
+  const cur={...(liveData.settings||{})}; cur[currentGroup]={mode,gap};
+  liveData.settings=cur;
+  saveSettings();document.getElementById('auto-set-modal').className='hidden';showToast(`已儲存 ${currentGroup} 組排班設定`);
 };
 
 window.confirmClear=function(){
@@ -1175,7 +1283,7 @@ window.removeMember=function(name){
   </div>`;
 };
 function fillSlots(sched,dates,orig,remaining){
-  const ST=liveData.settings, gap=ST.gap|0;
+  const ST=getSet(currentGroup), gap=ST.gap|0;
   dates.forEach(k=>{
     const yr=k.slice(0,4), cnt={}; remaining.forEach(m=>cnt[m]=0);
     Object.entries(sched).forEach(([d,v])=>{if(d.startsWith(yr)&&cnt[v]!==undefined)cnt[v]++;});
