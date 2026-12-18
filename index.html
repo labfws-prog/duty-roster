@@ -520,6 +520,7 @@ function renderHeader(){
       <button class="icon-btn" onclick="openAutoSettings()">⚙ 排班設定</button>
       <button class="icon-btn" onclick="openPrint()">🖨 列印</button>
       <button class="icon-btn" onclick="openShortcutHelp()">📌 加到桌面</button>
+      <button class="icon-btn" onclick="cycleZoom()">🔍 ${Math.round(uiZoom*100)}%</button>
       <button class="icon-btn danger" onclick="confirmClear()">🗑 清除</button>
       <button class="icon-btn" onclick="togglePanel('events')">🏷 標示</button>
       <button class="icon-btn" onclick="togglePanel('members')">👤 成員</button>
@@ -531,6 +532,7 @@ function renderHeader(){
       <button class="icon-btn" onclick="openSwapReqModal()">🔄 申請換班</button>
       <button class="icon-btn" onclick="openPrint()">🖨 列印</button>
       <button class="icon-btn" onclick="openShortcutHelp()">📌 加到桌面</button>
+      <button class="icon-btn" onclick="cycleZoom()">🔍 ${Math.round(uiZoom*100)}%</button>
       <button class="icon-btn" onclick="showLoginModal()">🔐 管理員</button>`;
     // Hide stats tab, switch away if currently on stats
     document.getElementById('tab-stats').classList.add('hidden');
@@ -969,6 +971,22 @@ function renderEvList(){
 }
 
 
+
+
+// ── UI zoom（電腦版預設放大 150%，可自行切換）────────────────
+let uiZoom=1;
+(function(){
+  let saved=null; try{saved=parseFloat(localStorage.getItem('rosterZoom'));}catch(e){}
+  if(saved&&[1,1.25,1.5,1.75].includes(saved)) uiZoom=saved;
+  else uiZoom=(window.innerWidth>=900)?1.5:1;
+  document.documentElement.style.zoom=uiZoom;
+})();
+window.cycleZoom=function(){
+  const opts=[1,1.25,1.5,1.75]; uiZoom=opts[(opts.indexOf(uiZoom)+1)%opts.length];
+  document.documentElement.style.zoom=uiZoom;
+  try{localStorage.setItem('rosterZoom',String(uiZoom));}catch(e){}
+  renderHeader(); showToast('顯示大小 '+Math.round(uiZoom*100)+'%');
+};
 
 // ── Shortcut help ──────────────────────────────────────────
 window.openShortcutHelp=function(){
