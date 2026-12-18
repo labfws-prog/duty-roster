@@ -518,6 +518,7 @@ function renderHeader(){
     el.innerHTML=`
       <button class="icon-btn auto" onclick="autoAssign()">🎲 自動排班</button>
       <button class="icon-btn" onclick="openAutoSettings()">⚙ 排班設定</button>
+      <button class="icon-btn" onclick="openGuide()">❓ 使用說明</button>
       <button class="icon-btn" onclick="openPrint()">🖨 列印</button>
       <button class="icon-btn" onclick="openShortcutHelp()">📌 加到桌面</button>
       <button class="icon-btn" onclick="cycleZoom()">🔍 ${Math.round(uiZoom*100)}%</button>
@@ -530,6 +531,7 @@ function renderHeader(){
   } else {
     el.innerHTML=`
       <button class="icon-btn" onclick="openSwapReqModal()">🔄 申請換班</button>
+      <button class="icon-btn" onclick="openGuide()">❓ 使用說明</button>
       <button class="icon-btn" onclick="openPrint()">🖨 列印</button>
       <button class="icon-btn" onclick="openShortcutHelp()">📌 加到桌面</button>
       <button class="icon-btn" onclick="cycleZoom()">🔍 ${Math.round(uiZoom*100)}%</button>
@@ -973,12 +975,12 @@ function renderEvList(){
 
 
 
-// ── UI zoom（電腦版預設放大 150%，可自行切換）────────────────
+// ── UI zoom（預設 100%，可自行切換並記住）────────────────
 let uiZoom=1;
 (function(){
   let saved=null; try{saved=parseFloat(localStorage.getItem('rosterZoom'));}catch(e){}
   if(saved&&[1,1.25,1.5,1.75].includes(saved)) uiZoom=saved;
-  else uiZoom=(window.innerWidth>=900)?1.5:1;
+  else uiZoom=1;
   document.documentElement.style.zoom=uiZoom;
 })();
 window.cycleZoom=function(){
@@ -986,6 +988,36 @@ window.cycleZoom=function(){
   document.documentElement.style.zoom=uiZoom;
   try{localStorage.setItem('rosterZoom',String(uiZoom));}catch(e){}
   renderHeader(); showToast('顯示大小 '+Math.round(uiZoom*100)+'%');
+};
+
+
+// ── 使用說明 ───────────────────────────────────────────────
+window.openGuide=function(){
+  let m=document.getElementById('guide-modal');
+  if(!m){m=document.createElement('div');m.id='guide-modal';document.body.appendChild(m);}
+  m.className='overlay center';
+  const H=t=>`<div style="font-weight:700;font-size:14px;margin:14px 0 4px">${t}</div>`;
+  const L=a=>`<ol style="margin:0 0 0 20px;font-size:13px;line-height:1.8">${a.map(x=>`<li>${x}</li>`).join('')}</ol>`;
+  m.innerHTML=`<div class="modal-box center" style="width:94%;max-width:440px;max-height:86vh;overflow:auto">
+    <h3 style="margin-bottom:6px">❓ 使用說明</h3>
+    <div style="background:#fdf3e7;border-radius:8px;padding:8px 10px;font-size:12px">⚠️ 系統目前還在測試中，使用上有任何問題，請再向我們反應，謝謝！</div>
+    ${H('1️⃣ 看我哪天留守')}
+    ${L(['最上面點自己那一組（A 組或 B 組）','點「月曆」看整個月，找到自己的名字，那天就是你留守','想看別的月份，點月曆上方的左右箭頭'])}
+    <div style="font-size:12px;color:var(--text3);margin-top:4px">🎨 粉紅底＋「休」字＝放假　灰色＝星期六、日　小旗子＝有特別的事（例如科務會議）</div>
+    ${H('2️⃣ 我那天不能留守，想換班')}
+    ${L(['點上面的「🔄 申請換班」','先選你要換掉的日期（你的日子）','再選你想換到的日期（對方的日子）','按「送出」，等管理員同意'])}
+    <div style="font-size:12px;color:var(--text3);margin-top:4px">只能跟同一組的人換，不用寫理由。<br>📌 如果需要一次調動多人（3 人以上）的班，不用一筆一筆申請，直接 LINE 通知管理員處理即可。</div>
+    ${H('3️⃣ 換班成功了嗎？')}
+    <div style="font-size:13px;line-height:1.8">點「🔄 換班紀錄」看你的那一筆：<br>待審核＝還在等　已核准＝換好了　已退回＝沒換成，日期不變</div>
+    ${H('4️⃣ 我想印出來貼')}
+    <div style="font-size:13px;line-height:1.8">點「🖨 列印」→ 選組別和月份 → 選 1 個月（半張 A4）或 2 個月（一張 A4，省紙）→ 按列印。紙張選 A4、直式。</div>
+    ${H('5️⃣ 字太小或太大')}
+    <div style="font-size:13px;line-height:1.8">點上面的「🔍」，每按一次大一點，到最大會回到最小。</div>
+    ${H('6️⃣ 放到桌面，一點就開')}
+    <div style="font-size:13px;line-height:1.8">點「📌 加到桌面」，照畫面上的說明做。</div>
+    ${H('❓ 遇到問題')}
+    <div style="font-size:13px;line-height:1.8">・畫面一直轉圈或是舊的內容：重新整理（電腦 Ctrl+F5，Mac Cmd+Shift+R）<br>・找不到自己的名字：確認有點到自己那一組<br>・想改別人的排班：請找管理員<br>・其他問題：請直接跟我們說 🙏</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="icon-btn auto" onclick="document.getElementById('guide-modal').className='hidden'">知道了</button></div></div>`;
 };
 
 // ── Shortcut help ──────────────────────────────────────────
