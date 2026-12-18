@@ -281,6 +281,7 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
         <input class="panel-input" id="new-ev-date" type="date">
         <button class="panel-btn" onclick="addEvDate()">新增日期</button>
       </div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-top:6px"><input type="checkbox" id="new-ev-blocks"> 當放假處理（該日不排人，自動排班跳過）</label>
     </div>
     <div class="panel-sec">
       <div class="panel-sec-title">現有標示</div>
@@ -444,7 +445,7 @@ function getFirstDay(y,m){ return new Date(y,m,1).getDay(); }
 function isBlocked(key){
   if(TW_HOLIDAYS[key]) return true;
   // Events whose name contains 假 are treated as blocked for auto-assign
-  return (liveData.events||[]).some(ev=>ev.name.includes('假')&&(ev.dates||[]).includes(key));
+  return (liveData.events||[]).some(ev=>ev.blocks===true&&(ev.dates||[]).includes(key));
 }
 
 // ── Firebase ───────────────────────────────────────────────
@@ -590,7 +591,7 @@ function renderCalendar(){
     const person=schedule[key], weekend=isWeekend(viewYear,viewMonth,d), holiday=TW_HOLIDAYS[key];
     const isToday=d===now.getDate()&&viewMonth===now.getMonth()&&viewYear===now.getFullYear();
     const dayEvs=getEvsForDay(key);
-    const isHolEv=dayEvs.some(ev=>ev.name.includes('假'));
+    const isHolEv=dayEvs.some(ev=>ev.blocks===true);
     const cell=document.createElement('div'); cell.className='day-cell';
     if(weekend&&!holiday&&!isHolEv)cell.classList.add('weekend');
     if(holiday||isHolEv)cell.classList.add('holiday');
@@ -981,6 +982,7 @@ function renderEvList(){
     item.innerHTML=`<div class="ev-item-head"><span class="ev-dot" style="background:${ev.color}"></span>
       <span class="ev-item-title">${ev.name}</span>
       <button class="ev-item-rm" onclick="removeEv('${ev.id}')">刪除</button></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:11px;color:var(--text3);margin:2px 0 4px"><input type="checkbox" ${ev.blocks===true?'checked':''} onchange="toggleEvBlocks('${ev.id}',this.checked)"> 當放假處理（不排人）</label>
       <div class="ev-dates">${(ev.dates||[]).map(d=>
         `<span class="ev-date-chip" style="background:${ev.color}15;color:${ev.color};border:1px solid ${ev.color}33">${d}<button class="ev-date-rm" onclick="removeEvDate('${ev.id}','${d}')">✕</button></span>`
       ).join('')}</div>`;
@@ -1095,7 +1097,7 @@ function printMonthHtml(g,y,mo){
   for(let d=1;d<=days;d++){
     if(col%7===0&&d>1)h+='</tr><tr>';
     const key=toKey(y,mo,d), wk=isWeekend(y,mo,d), hol=TW_HOLIDAYS[key], evs=getEvsForDay(key);
-    const holEv=evs.some(e=>e.name.includes('假'));
+    const holEv=evs.some(e=>e.blocks===true);
     const off=wk||hol||holEv;
     let c=`<td class="${off?'off':''}"><div class="dn${hol?' hl':''}">${d}${hol?`<span class="hn">${hol}</span>`:''}</div>`;
     if(!off&&sched[key])c+=`<div class="pp">${sched[key]}</div>`;
@@ -1446,9 +1448,13 @@ window.addEvDate=function(){
   if(!name||!date){showToast('請填名稱和日期');return;}
   const existing=liveData.events.find(e=>e.name===name);
   if(existing){if(!existing.dates.includes(date)){existing.dates.push(date);existing.dates.sort();}}
-  else liveData.events.push({id:'ev_'+Date.now(),name,color,dates:[date]});
+  else liveData.events.push({id:'ev_'+Date.now(),name,color,dates:[date],blocks:document.getElementById('new-ev-blocks').checked});
   document.getElementById('new-ev-date').value='';
   saveEvents(); render(); showToast('已新增');
+};
+window.toggleEvBlocks=function(id,v){
+  liveData.events=liveData.events.map(e=>e.id===id?{...e,blocks:v}:e);
+  saveEvents(); render(); showToast(v?'已設為當放假處理':'已改為只當提醒');
 };
 window.removeEv=function(id){liveData.events=liveData.events.filter(e=>e.id!==id);saveEvents();render();showToast('已刪除');};
 window.removeEvDate=function(id,date){
