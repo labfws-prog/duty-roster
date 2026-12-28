@@ -177,7 +177,7 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
       <div class="header-top">
         <div class="header-left">
           <div class="sub">INSPECTION TEAM</div>
-          <div class="title">留守輪值表 <span style="font-size:11px;color:#b3392b">【預覽版・資料為示範】</span></div>
+          <div class="title">留守輪值表</div>
         </div>
         <div class="header-btns" id="header-btns">
           <!-- Rendered by JS -->
@@ -325,17 +325,9 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
 <div id="saving" class="saving hidden">儲存中⋯</div>
 
 <script type="module">
-
-const __st={};
-const __get=p=>{let o=__st;for(const k of p.split('/')){if(o==null)return null;o=o[k];}return o===undefined?null:o;};
-const __set=(p,v)=>{const ks=p.split('/');let o=__st;for(let i=0;i<ks.length-1;i++){o=o[ks[i]]=o[ks[i]]||{};}o[ks[ks.length-1]]=JSON.parse(JSON.stringify(v));};
-const initializeApp=()=>({}), getDatabase=()=>({}), getAuth=()=>({}), signInAnonymously=async()=>{};
-const ref=(d,p)=>p||'';
-const onValue=(p,cb)=>cb({val:()=>__get(p)});
-const set=async(p,v)=>{__set(p,v)};
-const get=async(p)=>({exists:()=>__get(p)!==null,val:()=>__get(p)});
-const push=()=>({key:'k'+Math.random()}), update=async(p,v)=>{if(typeof v==='object'&&v)for(const k in v)__set((p?p+'/':'')+k,v[k]);};
-
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+import { getDatabase, ref, onValue, set, get, push, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBkKGkwKzUUBF0Yy76dkr1nt2TMSQM_Rhs",
