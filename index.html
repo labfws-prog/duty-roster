@@ -29,6 +29,7 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
 .group-tabs{display:flex;gap:6px;margin-bottom:8px;}
 .group-tab{flex:1;padding:7px 0;border:1px solid var(--border);border-radius:16px;cursor:pointer;font-family:inherit;font-size:12px;background:var(--bg2);color:var(--text2);transition:all .2s;text-align:center;}
 .group-tab.active-a{background:var(--accent-a);border-color:var(--accent-a);color:#fff;font-weight:500;}
+.group-tab.active-c{background:#7a6a5a;border-color:#7a6a5a;color:#fff;font-weight:500;}
 .group-tab.active-b{background:var(--accent-b);border-color:var(--accent-b);color:#fff;font-weight:500;}
 .view-tabs{display:flex;background:var(--bg2);border-radius:16px;padding:3px;}
 .view-tab{flex:1;padding:5px 0;border:none;border-radius:13px;cursor:pointer;font-family:inherit;font-size:11px;background:transparent;color:var(--text2);transition:all .2s;}
@@ -58,6 +59,8 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
 .day-num.today{color:var(--accent-a);font-weight:600;}
 .day-num.hol{color:var(--red);font-weight:500;}
 .hol-name{font-size:9px;font-weight:500;color:var(--red);line-height:1;width:95%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.ext-badge{display:block;font-size:8px;color:var(--text3);text-align:center;line-height:1.2;margin-top:1px;}
+.cb-row{display:flex;flex-direction:column;gap:2px;width:100%;align-items:center;}
 .person-badge{font-size:9px;font-weight:500;border-radius:4px;padding:1px 2px;width:94%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center;}
 .ev-badge{font-size:8px;border-radius:3px;padding:1px 2px;width:94%;text-align:center;white-space:nowrap;overflow:hidden;line-height:1.3;}
 
@@ -174,14 +177,15 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
       <div class="header-top">
         <div class="header-left">
           <div class="sub">INSPECTION TEAM</div>
-          <div class="title">留守輪值表</div>
+          <div class="title">留守輪值表 <span style="font-size:11px;color:#b3392b">【預覽版・資料為示範】</span></div>
         </div>
         <div class="header-btns" id="header-btns">
           <!-- Rendered by JS -->
         </div>
       </div>
       <div class="group-tabs">
-        <button class="group-tab active-a" id="group-a" onclick="switchGroup('A')"><span class="group-dot" style="background:#8b7355"></span>A 查察組</button>
+        <button class="group-tab active-c" id="group-c" onclick="switchGroup('C')"><span class="group-dot" style="background:#a0785a"></span>A+B 共同</button>
+        <button class="group-tab" id="group-a" onclick="switchGroup('A')"><span class="group-dot" style="background:#8b7355"></span>A 查察組</button>
         <button class="group-tab" id="group-b" onclick="switchGroup('B')"><span class="group-dot" style="background:#6b7c6b"></span>B 查察組</button>
       </div>
       <div class="view-tabs" id="view-tabs-bar">
@@ -321,9 +325,17 @@ body{background:var(--bg);color:var(--text);font-family:'Noto Sans TC','Microsof
 <div id="saving" class="saving hidden">儲存中⋯</div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
-import { getDatabase, ref, onValue, set, get, push, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+
+const __st={};
+const __get=p=>{let o=__st;for(const k of p.split('/')){if(o==null)return null;o=o[k];}return o===undefined?null:o;};
+const __set=(p,v)=>{const ks=p.split('/');let o=__st;for(let i=0;i<ks.length-1;i++){o=o[ks[i]]=o[ks[i]]||{};}o[ks[ks.length-1]]=JSON.parse(JSON.stringify(v));};
+const initializeApp=()=>({}), getDatabase=()=>({}), getAuth=()=>({}), signInAnonymously=async()=>{};
+const ref=(d,p)=>p||'';
+const onValue=(p,cb)=>cb({val:()=>__get(p)});
+const set=async(p,v)=>{__set(p,v)};
+const get=async(p)=>({exists:()=>__get(p)!==null,val:()=>__get(p)});
+const push=()=>({key:'k'+Math.random()}), update=async(p,v)=>{if(typeof v==='object'&&v)for(const k in v)__set((p?p+'/':'')+k,v[k]);};
+
 
 const firebaseConfig = {
   apiKey: "AIzaSyBkKGkwKzUUBF0Yy76dkr1nt2TMSQM_Rhs",
@@ -421,13 +433,18 @@ const COLORS_B=["#6b7c6b","#7c6b6b","#6b6b7c","#7c7c6b","#6b7c7c","#7c6b7c","#6b
 // ── State ─────────────────────────────────────────────────
 const now = new Date();
 let viewYear=now.getFullYear(), viewMonth=now.getMonth();
-let currentGroup='A', currentTab='calendar';
+let currentGroup='A', currentTab='calendar', combined=true;
 let swapMode=false, swapSelected=[];
 let expandedKey=null;
 let isAdmin=false;
-let liveData={A:{schedule:{},members:[]},B:{schedule:{},members:[]},events:[],targets:{A:12,B:12},swapReqs:{},settings:{mode:'random',gap:18,tol:2}};
+let liveData={A:{schedule:{},members:[]},B:{schedule:{},members:[]},ext:{},events:[],targets:{A:12,B:12},swapReqs:{},settings:{mode:'random',gap:18,tol:2}};
 
+const EXT_DEFAULT={"巍仁":"22160","品序":"22172","銘傑":"22170","家善":"22165","郁馨":"22157","誌雄":"22158","琬玲":"22178","杏真":"22111","慧穎":"22163","佑東":"22156","雯華":"22113","雯儀":"22179","政霖":"22110","宣羽":"22167","世偉":"22161","民昂":"22164","程凱":"22166","鈺庭":"22152","翰輝":"22190","千卉":"22186",
+"麗君":"22189","以杰":"22112","楊穎":"22168","佳蓉":"22173","怡菱":"22169","祐瑋":"22182","毓棻":"22180","佩珊":"22114","秋雅":"22188","宇閒":"22153","芝昀":"22174","依芯":"22191","凱翔":"22171","文建":"22176","宛汝":"22155","冠璘":"22175","子鳴":"22159","敬明":"22177","獻文":"22154","銘杰":"22115","瑋翎":"22187"};
+function getExt(name){ const e=liveData.ext||{}; return (e[name]!==undefined?e[name]:EXT_DEFAULT[name])||''; }
+function extTxt(name){ const x=getExt(name); return x?`分機 ${x}`:''; }
 function getColors(){ return currentGroup==='A'?COLORS_A:COLORS_B; }
+function groupOfName(n){ if(liveData.A.members.includes(n))return 'A'; if(liveData.B.members.includes(n))return 'B'; return ''; }
 function getAccent(){ return currentGroup==='A'?'#8b7355':'#6b7c6b'; }
 function getMemberColor(name){
   const m=liveData[currentGroup].members, idx=m.indexOf(name);
@@ -475,8 +492,8 @@ async function initFirebase(){
       const sm=await get(ref(db,`roster/${g}/members`));
       if(!ss.exists()) await set(ref(db,`roster/${g}/schedule`),GROUPS[g].schedule);
       if(!sm.exists()) await set(ref(db,`roster/${g}/members`),GROUPS[g].members);
-      onValue(ref(db,`roster/${g}/schedule`),snap=>{liveData[g].schedule={...GROUPS[g].schedule,...(snap.val()||{})};if(g===currentGroup)render();});
-      onValue(ref(db,`roster/${g}/members`),snap=>{liveData[g].members=snap.val()||[...GROUPS[g].members];if(g===currentGroup)render();});
+      onValue(ref(db,`roster/${g}/schedule`),snap=>{liveData[g].schedule={...GROUPS[g].schedule,...(snap.val()||{})};if(combined||g===currentGroup)render();});
+      onValue(ref(db,`roster/${g}/members`),snap=>{liveData[g].members=snap.val()||[...GROUPS[g].members];if(combined||g===currentGroup)render();});
     }
     const se=await get(ref(db,'roster/shared/events'));
     if(!se.exists()) await set(ref(db,'roster/shared/events'),INITIAL_EVENTS);
@@ -491,6 +508,7 @@ async function initFirebase(){
     if(!st.exists()) await set(ref(db,'roster/shared/targets'),{A:12,B:12});
     onValue(ref(db,'roster/shared/targets'),snap=>{liveData.targets=snap.val()||{A:12,B:12};});
 
+    onValue(ref(db,'roster/shared/ext'),snap=>{liveData.ext=snap.val()||{};render();});
     onValue(ref(db,'roster/shared/settings'),snap=>{liveData.settings={mode:'random',gap:18,tol:2,...(snap.val()||{})};});
 
     onValue(ref(db,'roster/shared/swapReqs'),snap=>{
@@ -524,18 +542,18 @@ function renderHeader(){
   const el=document.getElementById('header-btns');
   if(isAdmin){
     el.innerHTML=`
-      <button class="icon-btn auto" onclick="autoAssign()">🎲 自動排班</button>
-      <button class="icon-btn" onclick="openAutoSettings()">⚙ 排班設定</button>
+      ${combined?'':'<button class="icon-btn auto" onclick="autoAssign()">🎲 自動排班</button><button class="icon-btn" onclick="openAutoSettings()">⚙ 排班設定</button>'}
       <button class="icon-btn" onclick="openGuide()">❓ 使用說明</button>
       <button class="icon-btn" onclick="openPrint()">🖨 列印</button>
       <button class="icon-btn" onclick="openShortcutHelp()">📌 加到桌面</button>
       <button class="icon-btn" onclick="cycleZoom()">🔍 ${Math.round(uiZoom*100)}%</button>
-      <button class="icon-btn danger" onclick="confirmClear()">🗑 清除</button>
+      ${combined?'':'<button class="icon-btn danger" onclick="confirmClear()">🗑 清除</button>'}
       <button class="icon-btn" onclick="togglePanel('events')">🏷 標示</button>
-      <button class="icon-btn" onclick="togglePanel('members')">👤 成員</button>
+      ${combined?'':'<button class="icon-btn" onclick="togglePanel(\'members\')">👤 成員</button>'}
       <button class="icon-btn admin-on" onclick="logoutAdmin()">🔐 管理員</button>`;
     // Show stats tab for admin
-    document.getElementById('tab-stats').classList.remove('hidden');
+    document.getElementById('tab-stats').classList.toggle('hidden',combined);
+    if(combined&&currentTab==='stats'){ currentTab='calendar'; switchTab('calendar'); return; }
   } else {
     el.innerHTML=`
       <button class="icon-btn" onclick="openSwapReqModal()">🔄 申請換班</button>
@@ -553,8 +571,9 @@ function renderHeader(){
 // ── Render ─────────────────────────────────────────────────
 function render(){
   document.getElementById('month-label').textContent=`${viewYear} 年 ${viewMonth+1} 月`;
-  document.getElementById('group-a').className='group-tab'+(currentGroup==='A'?' active-a':'');
-  document.getElementById('group-b').className='group-tab'+(currentGroup==='B'?' active-b':'');
+  document.getElementById('group-c').className='group-tab'+(combined?' active-c':'');
+  document.getElementById('group-a').className='group-tab'+(!combined&&currentGroup==='A'?' active-a':'');
+  document.getElementById('group-b').className='group-tab'+(!combined&&currentGroup==='B'?' active-b':'');
   document.getElementById('members-panel-title').textContent=`👤 ${currentGroup} 組成員管理`;
   renderHeader();
   renderLegend();
@@ -582,7 +601,7 @@ function renderCalendar(){
    const hs=Object.keys(TW_HOLIDAYS).filter(k=>k.startsWith(pf)).sort();
    hl.innerHTML=hs.length?'🎌 本月國定假日：'+hs.map(k=>`${+k.slice(8)}日 ${TW_HOLIDAYS[k]}`).join('、'):'';}
   const days=getDaysInMonth(viewYear,viewMonth), first=getFirstDay(viewYear,viewMonth);
-  const schedule=liveData[currentGroup].schedule;
+  const schedule=combined?{}:liveData[currentGroup].schedule;
   let week=document.createElement('div'); week.className='week-row'; grid.appendChild(week);
   for(let i=0;i<first;i++){const e=document.createElement('div');e.className='day-cell empty';week.appendChild(e);}
   for(let d=1;d<=days;d++){
@@ -604,6 +623,7 @@ function renderCalendar(){
           if(swapReqDates.includes(key)) cell.style.outline='2px solid var(--accent-a)';
           return;
         }
+        if(combined){ if(isAdmin) showToast('請先切換到 A 或 B 組再指派'); return; }
         if(isAdmin) openEditModal(key);
       };
     }
@@ -611,9 +631,18 @@ function renderCalendar(){
     num.className='day-num'+(isToday?' today':'')+(holiday||isHolEv?' hol':'');
     num.textContent=d; cell.appendChild(num);
     if(holiday){const hn=document.createElement('span');hn.className='hol-name';hn.textContent=holiday;cell.appendChild(hn);}
-    if(person&&!weekend&&!holiday&&!isHolEv){
+    if(combined){
+      if(!weekend&&!holiday&&!isHolEv){
+        ['A','B'].forEach(g=>{
+          const pn=liveData[g].schedule[key]; if(!pn)return;
+          const pb=document.createElement('span');pb.className='person-badge';
+          const c=g==='A'?'#8b7355':'#6b7c6b';pb.style.background=c+'18';pb.style.color=c;pb.textContent=g+' '+pn;cell.appendChild(pb);
+        });
+      }
+    } else if(person&&!weekend&&!holiday&&!isHolEv){
       const pb=document.createElement('span');pb.className='person-badge';
       const c=getMemberColor(person);pb.style.background=c+'18';pb.style.color=c;pb.textContent=person;cell.appendChild(pb);
+      const x=getExt(person); if(x){const eb=document.createElement('span');eb.className='ext-badge';eb.textContent=x;cell.appendChild(eb);}
     }
     dayEvs.forEach(ev=>{
       const mb=document.createElement('span');mb.className='ev-badge';
@@ -638,20 +667,20 @@ function renderList(){
   }
   if(!workdays.length){el.innerHTML='<div class="list-empty">本月尚無工作日</div>';return;}
   workdays.forEach(k=>{
-    const d=new Date(k+'T00:00:00'), person=schedule[k];
+    const d=new Date(k+'T00:00:00'), person=combined?(liveData.A.schedule[k]||liveData.B.schedule[k]):schedule[k];
     const dayEvs=getEvsForDay(k);
     const isExpanded=expandedKey===k;
     const item=document.createElement('div');
-    item.className='list-item'+((!person)?' unassigned':'');
+    item.className='list-item'+((!person&&!combined)?' unassigned':'');
     const c=person?getMemberColor(person):'var(--text3)';
     const evHtml=dayEvs.map(ev=>`<span class="list-ev" style="background:${ev.color}15;color:${ev.color};border:1px solid ${ev.color}33">🚩${ev.name}${ev.notes&&ev.notes[k]?'（記錄：'+ev.notes[k]+'）':''}</span>`).join('');
     item.innerHTML=`
       <div class="list-item-top">
         <div><span class="list-date">${k.slice(5)}</span><span class="list-wd">（${WD[d.getDay()]}）</span></div>
-        <span class="list-person" style="color:${c}">${person||'未排班'}</span>
+        ${combined?`<span class="list-person">${['A','B'].map(g=>{const pn=liveData[g].schedule[k];const gc=g==='A'?'#8b7355':'#6b7c6b';return `<span style="color:${gc};margin-left:10px">${g} ${pn||'—'}</span>`;}).join('')}</span>`:`<span class="list-person" style="color:${c}">${person||'未排班'}${getExt(person)?` <span style="font-size:11px;color:var(--text3);font-weight:400">分機 ${getExt(person)}</span>`:''}</span>`}
       </div>
       ${dayEvs.length?`<div class="list-evs">${evHtml}</div>`:''}
-      ${isExpanded&&isAdmin?`<div class="inline-assign">
+      ${isExpanded&&isAdmin&&!combined?`<div class="inline-assign">
         <div class="inline-title">指派人員</div>
         <div class="inline-btns">
           <button class="inline-btn clr" onclick="inlineAssign(event,'${k}','')">清除</button>
@@ -671,7 +700,7 @@ function renderList(){
           }).join('')}
         </div>
       </div>`:''}`;
-    if(isAdmin) item.onclick=(e)=>{if(e.target.classList.contains('inline-btn'))return;expandedKey=isExpanded?null:k;renderList();};
+    if(isAdmin&&!combined) item.onclick=(e)=>{if(e.target.classList.contains('inline-btn'))return;expandedKey=isExpanded?null:k;renderList();};
     el.appendChild(item);
   });
 }
@@ -949,6 +978,12 @@ window.rejectSwap=function(id){
   showToast('已拒絕');
 };
 
+window.editExt=function(name){
+  const v=prompt(`${name} 的分機號碼（留空＝清除）`,getExt(name));
+  if(v===null)return;
+  liveData.ext=liveData.ext||{}; liveData.ext[name]=v.trim();
+  set(ref(db,'roster/shared/ext'),liveData.ext); render();
+};
 function renderMemberTags(){
   const el=document.getElementById('member-tags'); el.innerHTML='';
   {const sel=document.getElementById('new-member-pos');
@@ -958,7 +993,7 @@ function renderMemberTags(){
   liveData[currentGroup].members.forEach((m,i)=>{
     const c=getColors()[i%getColors().length];
     const tag=document.createElement('div'); tag.className='member-tag'; tag.style.borderColor=c+'44';
-    tag.innerHTML=`<span style="font-size:10px;color:var(--text3)">${i+1}</span><span class="member-tag-name" style="color:${c}">${m}</span><button class="member-tag-rm" onclick="removeMember('${m}')">✕</button>`;
+    tag.innerHTML=`<span style="font-size:10px;color:var(--text3)">${i+1}</span><span class="member-tag-name" style="color:${c}">${m}</span><span style="font-size:10px;color:var(--text3);cursor:pointer" title="點擊修改分機" onclick="editExt('${m}')">${getExt(m)||'＋分機'}</span><button class="member-tag-rm" onclick="removeMember('${m}')">✕</button>`;
     tag.draggable=true; tag.style.cursor='grab';
     tag.ondragstart=e=>{window.__dragIdx=i;e.dataTransfer.effectAllowed='move';tag.style.opacity='.4';};
     tag.ondragend=()=>{tag.style.opacity='1';};
@@ -1100,7 +1135,7 @@ function printMonthHtml(g,y,mo){
     const holEv=evs.some(e=>e.blocks===true);
     const off=wk||hol||holEv;
     let c=`<td class="${off?'off':''}"><div class="dn${hol?' hl':''}">${d}${hol?`<span class="hn">${hol}</span>`:''}</div>`;
-    if(!off&&sched[key])c+=`<div class="pp">${sched[key]}</div>`;
+    if(!off&&sched[key]){c+=`<div class="pp">${sched[key]}</div>`;if(getExt(sched[key]))c+=`<div class="px">${getExt(sched[key])}</div>`;}
     evs.forEach(e=>{c+=`<div class="ev">⚑${e.name}${e.notes&&e.notes[key]?'（'+e.notes[key]+'）':''}</div>`;});
     h+=c+'</td>'; col++;
   }
@@ -1124,7 +1159,7 @@ window.doPrint=function(){
   table{width:100%;border-collapse:collapse;table-layout:fixed}th{font-size:10pt;border:1px solid #888;background:#eee;padding:1.5mm 0}th.we{color:#b3392b}
   td{border:1px solid #888;height:18mm;vertical-align:top;padding:1mm 1.5mm;font-size:9pt}td.off{background:#f1ece3}td.em{background:#fafafa}
   .dn{font-size:9pt;color:#444}.dn.hl{color:#b3392b;font-weight:700}.hn{font-size:7pt;margin-left:1mm}.pp{font-size:12pt;font-weight:700;text-align:center;margin-top:1.5mm}
-  .ev{font-size:7.5pt;color:#3d5a70;margin-top:.5mm}`;
+  .px{font-size:8pt;color:#666;text-align:center}.ev{font-size:7.5pt;color:#3d5a70;margin-top:.5mm}`;
   let f=document.getElementById('print-frame'); if(f)f.remove();
   f=document.createElement('iframe'); f.id='print-frame'; f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
@@ -1252,7 +1287,7 @@ window.switchTab=function(tab){
   });
   render();
 };
-window.switchGroup=function(g){currentGroup=g;swapMode=false;swapSelected=[];expandedKey=null;document.getElementById('swap-banner').classList.add('hidden');render();};
+window.switchGroup=function(g){combined=(g==='C'); if(!combined)currentGroup=g;swapMode=false;swapSelected=[];expandedKey=null;document.getElementById('swap-banner').classList.add('hidden');render();};
 
 function openEditModal(key){
   document.getElementById('modal-title').textContent=`${key}　指派人員`;
@@ -1471,6 +1506,7 @@ window.updateTarget=function(val){
 let swapReqDates=[];
 
 window.openSwapReqModal=function(){
+  if(combined){showToast('請先切換到自己的 A 或 B 組，再申請換班');return;}
   // Set min date to today, default both inputs to today
   const todayStr=new Date().toISOString().slice(0,10);
   const d1el=document.getElementById('swap-date1');
