@@ -1105,7 +1105,7 @@ window.openPrint=function(){
   m.innerHTML=`<div class="modal-box center" style="width:90%">
     <h3 style="margin-bottom:10px">🖨 列印輪值表</h3>
     <label style="display:block;margin:8px 0 4px">組別</label>
-    <select id="pr-group" class="panel-input" style="width:100%"><option value="${currentGroup}">目前這組（${currentGroup}組）</option><option value="A">A 組</option><option value="B">B 組</option><option value="AB">A、B 兩組（各一張）</option></select>
+    <select id="pr-group" class="panel-input" style="width:100%">${combined?'<option value="C">A+B 共同（同一張表，不含分機）</option>':`<option value="${currentGroup}">目前這組（${currentGroup}組）</option>`}<option value="A">A 組</option><option value="B">B 組</option><option value="AB">A、B 兩組（各一張）</option>${combined?'':'<option value="C">A+B 共同（同一張表，不含分機）</option>'}</select>
     <label style="display:block;margin:10px 0 4px">起始月份</label>
     <input id="pr-month" type="month" class="panel-input" style="width:100%" value="${ym}">
     <label style="display:block;margin:10px 0 4px">列印範圍（每張 A4 直式）</label>
@@ -1116,9 +1116,10 @@ window.openPrint=function(){
       <button class="icon-btn auto" onclick="doPrint()">列印</button></div></div>`;
 };
 function printMonthHtml(g,y,mo){
-  const sched=liveData[g].schedule, WD=['日','一','二','三','四','五','六'];
+  const C=g==='C';
+  const sched=C?{}:liveData[g].schedule, WD=['日','一','二','三','四','五','六'];
   const days=getDaysInMonth(y,mo), first=getFirstDay(y,mo);
-  let h=`<div class="pm"><div class="pt">民國 ${y-1911} 年 ${mo+1} 月　${g} 組留守輪值表</div><table><tr>${WD.map((w,i)=>`<th class="${i==0||i==6?'we':''}">${w}</th>`).join('')}</tr><tr>`;
+  let h=`<div class="pm"><div class="pt">民國 ${y-1911} 年 ${mo+1} 月　${C?'A+B 共同':g+' 組'}留守輪值表</div><table><tr>${WD.map((w,i)=>`<th class="${i==0||i==6?'we':''}">${w}</th>`).join('')}</tr><tr>`;
   for(let i=0;i<first;i++)h+='<td class="em"></td>';
   let col=first;
   for(let d=1;d<=days;d++){
@@ -1127,7 +1128,8 @@ function printMonthHtml(g,y,mo){
     const holEv=evs.some(e=>e.blocks===true);
     const off=wk||hol||holEv;
     let c=`<td class="${off?'off':''}"><div class="dn${hol?' hl':''}">${d}${hol?`<span class="hn">${hol}</span>`:''}</div>`;
-    if(!off&&sched[key]){c+=`<div class="pp">${sched[key]}</div>`;if(getExt(sched[key]))c+=`<div class="px">${getExt(sched[key])}</div>`;}
+    if(!off&&C){['A','B'].forEach(gg=>{const pn=liveData[gg].schedule[key];if(pn)c+=`<div class="pp pc">${gg} ${pn}</div>`;});}
+    else if(!off&&sched[key]){c+=`<div class="pp">${sched[key]}</div>`;if(getExt(sched[key]))c+=`<div class="px">${getExt(sched[key])}</div>`;}
     evs.forEach(e=>{c+=`<div class="ev">⚑${e.name}${e.notes&&e.notes[key]?'（'+e.notes[key]+'）':''}</div>`;});
     h+=c+'</td>'; col++;
   }
@@ -1151,7 +1153,7 @@ window.doPrint=function(){
   table{width:100%;border-collapse:collapse;table-layout:fixed}th{font-size:10pt;border:1px solid #888;background:#eee;padding:1.5mm 0}th.we{color:#b3392b}
   td{border:1px solid #888;height:18mm;vertical-align:top;padding:1mm 1.5mm;font-size:9pt}td.off{background:#f1ece3}td.em{background:#fafafa}
   .dn{font-size:9pt;color:#444}.dn.hl{color:#b3392b;font-weight:700}.hn{font-size:7pt;margin-left:1mm}.pp{font-size:12pt;font-weight:700;text-align:center;margin-top:1.5mm}
-  .px{font-size:8pt;color:#666;text-align:center}.ev{font-size:7.5pt;color:#3d5a70;margin-top:.5mm}`;
+  .pc{font-size:10.5pt;margin-top:.8mm}.px{font-size:8pt;color:#666;text-align:center}.ev{font-size:7.5pt;color:#3d5a70;margin-top:.5mm}`;
   let f=document.getElementById('print-frame'); if(f)f.remove();
   f=document.createElement('iframe'); f.id='print-frame'; f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
